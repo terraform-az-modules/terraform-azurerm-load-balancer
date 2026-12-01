@@ -1,3 +1,9 @@
+# Global (cross-region) load balancer example
+
+Two public Standard regional load balancers (`canadacentral`, `centralindia`) behind one Global load balancer in the home region `eastus2`.
+
+> **Note:** the Global load balancer only sends traffic to a regional load balancer that is healthy. Each regional backend pool must contain healthy backend resources (VMs or NIC IP configurations that answer the regional `lb_probe`). This example creates the regional backend pools empty. Add backends with `enable_ni_association`, `network_interface_id_association` and `ip_configuration_name_association` before you expect traffic to flow, or the Global frontend will not route any connections.
+
 <!-- BEGIN_TF_DOCS -->
 ## Requirements
 
