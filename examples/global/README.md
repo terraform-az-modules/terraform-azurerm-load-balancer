@@ -1,6 +1,8 @@
 # Global (cross-region) load balancer example
 
-Two public Standard regional load balancers (`canadacentral`, `centralindia`) behind one Global load balancer in the home region `eastus2`.
+A public Standard regional load balancer in `canadacentral` behind one Global load balancer in the home region `eastus2`. Add more regions to `local.regions` for more regional load balancers.
+
+> **Home region:** the Global load balancer and its Global public IP must be in a Global tier home region (`centralus`, `eastasia`, `eastus2`, `northeurope`, `southeastasia`, `uksouth`, `usgovvirginia`, `westeurope`, `westus`, `chinanorth2`). The module rejects any other region, such as `canadacentral`, when `lb_sku_tier = "Global"`. Regional load balancers can be in any region, including `canadacentral`.
 
 > **Note:** the Global load balancer only sends traffic to a regional load balancer that is healthy. Each regional backend pool must contain healthy backend resources (VMs or NIC IP configurations that answer the regional `lb_probe`). This example creates the regional backend pools empty. Add backends with `enable_ni_association`, `network_interface_id_association` and `ip_configuration_name_association` before you expect traffic to flow, or the Global frontend will not route any connections.
 

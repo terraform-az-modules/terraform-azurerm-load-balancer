@@ -49,6 +49,7 @@ run "global_load_balancer" {
 
   variables {
     lb_sku_tier = "Global"
+    location    = "eastus2"
     zones       = ["1", "2", "3"] # ignored for Global
     global_backend_frontend_ip_configuration_ids = {
       eastus = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg/providers/Microsoft.Network/loadBalancers/lb-eus/frontendIPConfigurations/frontend"
@@ -95,6 +96,7 @@ run "global_rule_options" {
 
   variables {
     lb_sku_tier                                  = "Global"
+    location                                     = "eastus2"
     lb_rule_tcp_reset_enabled                    = true
     lb_rule_load_distribution                    = "SourceIP"
     floating_ip_enabled                          = true
@@ -112,6 +114,7 @@ run "global_rejects_ha_ports" {
 
   variables {
     lb_sku_tier                                  = "Global"
+    location                                     = "eastus2"
     lb_port                                      = { ha = ["0", "All", "0"] }
     global_backend_frontend_ip_configuration_ids = { a = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg/providers/Microsoft.Network/loadBalancers/lb-eus/frontendIPConfigurations/frontend" }
   }
@@ -124,6 +127,7 @@ run "global_rejects_probe" {
 
   variables {
     lb_sku_tier                                  = "Global"
+    location                                     = "eastus2"
     lb_probe                                     = { http = ["Tcp", "80"] }
     global_backend_frontend_ip_configuration_ids = { a = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg/providers/Microsoft.Network/loadBalancers/lb-eus/frontendIPConfigurations/frontend" }
   }
@@ -136,6 +140,7 @@ run "global_needs_backends" {
 
   variables {
     lb_sku_tier = "Global"
+    location    = "eastus2"
   }
 
   expect_failures = [var.lb_sku_tier]
@@ -168,6 +173,7 @@ run "global_rejects_idle_timeout_over_30" {
 
   variables {
     lb_sku_tier                                  = "Global"
+    location                                     = "eastus2"
     idle_timeout_in_minutes                      = 45
     global_backend_frontend_ip_configuration_ids = { a = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg/providers/Microsoft.Network/loadBalancers/lb-eus/frontendIPConfigurations/frontend" }
   }
@@ -205,4 +211,65 @@ run "rejects_bad_load_distribution" {
   }
 
   expect_failures = [var.lb_rule_load_distribution]
+}
+
+run "global_rejects_canadacentral" {
+  command = plan
+
+  variables {
+    lb_sku_tier                                  = "Global"
+    location                                     = "canadacentral"
+    global_backend_frontend_ip_configuration_ids = { a = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg/providers/Microsoft.Network/loadBalancers/lb-cc/frontendIPConfigurations/frontend" }
+  }
+
+  expect_failures = [var.lb_sku_tier]
+}
+
+run "global_accepts_home_region_display_name" {
+  command = plan
+
+  variables {
+    lb_sku_tier                                  = "Global"
+    location                                     = "East US 2"
+    global_backend_frontend_ip_configuration_ids = { a = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg/providers/Microsoft.Network/loadBalancers/lb-cc/frontendIPConfigurations/frontend" }
+  }
+
+  assert {
+    condition     = azurerm_lb.load-balancer[0].sku_tier == "Global"
+    error_message = "A home region display name must be accepted."
+  }
+}
+
+run "global_public_ip_standard_global" {
+  command = plan
+
+  variables {
+    lb_sku_tier                                  = "Global"
+    location                                     = "westeurope"
+    global_backend_frontend_ip_configuration_ids = { a = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg/providers/Microsoft.Network/loadBalancers/lb-cc/frontendIPConfigurations/frontend" }
+  }
+
+  assert {
+    condition     = azurerm_public_ip.default[0].sku == "Standard" && azurerm_public_ip.default[0].sku_tier == "Global" && azurerm_public_ip.default[0].allocation_method == "Static"
+    error_message = "The Global public IP must be Standard SKU, Global tier, Static."
+  }
+
+  assert {
+    condition     = azurerm_lb.load-balancer[0].sku == "Standard" && length(azurerm_lb_backend_address_pool.load-balancer) == 1 && length(azurerm_lb_backend_address_pool_address.global) == 1 && azurerm_lb_rule.load-balancer[0].probe_id == null && length(azurerm_lb_probe.load-balancer) == 0
+    error_message = "Global load balancer must have a Standard LB, a backend pool with the regional frontend, and rules without probes."
+  }
+}
+
+run "regional_in_canadacentral" {
+  command = plan
+
+  variables {
+    location = "canadacentral"
+    lb_probe = { http = ["Tcp", "80"] }
+  }
+
+  assert {
+    condition     = azurerm_lb.load-balancer[0].sku_tier == "Regional" && azurerm_lb.load-balancer[0].location == "canadacentral" && azurerm_public_ip.default[0].location == "canadacentral"
+    error_message = "A Regional load balancer must still deploy in canadacentral."
+  }
 }

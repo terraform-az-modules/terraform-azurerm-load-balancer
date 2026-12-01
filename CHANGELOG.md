@@ -2,6 +2,7 @@
 ## [Unreleased]
 ### :sparkles: New Features
 - feat: Global (cross-region) load balancer support in the existing module. New input `lb_sku_tier` (`Regional` default, `Global`) sets the tier on the load balancer and its public IPs; new input `global_backend_frontend_ip_configuration_ids` adds regional load balancer frontends to the Global backend pool (`azurerm_lb_backend_address_pool_address`). Global rules have no probe; Global inputs are validated (public Standard frontend, Tcp/Udp rules, no probes, NAT rules, NIC association or edge zone). New optional rule inputs `lb_rule_tcp_reset_enabled` and `lb_rule_load_distribution`. New outputs `azurerm_lb_sku_tier`, `azurerm_lb_frontend_ip_configuration_ids`, `azurerm_lb_backend_address_pool_address_ids`, `azurerm_lb_rule_ids`. New example `examples/global` and mock-provider tests `tests/global.tftest.hcl`.
+- feat: a Global load balancer's `location` is validated against the Global tier home regions (centralus, eastasia, eastus2, northeurope, southeastasia, uksouth, usgovvirginia, westeurope, westus, chinanorth2); other regions such as `canadacentral` are rejected at plan. Regional load balancers are not affected.
 
 ### :bug: Bug Fixes
 - fix: a load balancing rule with no `lb_probe` no longer fails at plan; it is created without a probe.

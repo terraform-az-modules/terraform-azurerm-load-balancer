@@ -33,7 +33,7 @@ variable "name" {
 variable "location" {
   type        = string
   default     = null
-  description = "The location/region where the virtual network is created. Changing this forces a new resource to be created."
+  description = "Azure region of the load balancer and its public IPs, for example `canadacentral`. A Regional load balancer can use any region; a Global load balancer must use a Global tier home region (see `lb_sku_tier`). Changing this forces new resources to be created."
 }
 
 variable "environment" {
@@ -334,14 +334,21 @@ SKU tier of the load balancer and its public IPs. Possible values are `Regional`
 - `Regional`: the standard load balancer (public or internal) with NIC backends, health probes and NAT rules.
 - `Global`: a cross-region load balancer. Its backends are the frontends of public Standard regional load balancers
   (`global_backend_frontend_ip_configuration_ids`). It needs `lb_sku = "Standard"`, `sku = "Standard"`, `public_ip_enabled = true`
-  and `is_enable_backend_pool = true`, and `location` must be a Global tier home region (for example `eastus2`, `westus`,
-  `westeurope`, `uksouth`). Health probes, NAT rules, NIC association, internal frontends and edge zones are not supported.
+  and `is_enable_backend_pool = true`, and `location` must be a Global tier home region: `centralus`, `eastasia`, `eastus2`, `northeurope`, `southeastasia`, `uksouth`, `usgovvirginia`, `westeurope`, `westus`, `chinanorth2`.
+  Other regions (for example `canadacentral`) are rejected. Health probes, NAT rules, NIC association, internal frontends and
+  edge zones are not supported.
   A regional load balancer can't be upgraded to Global: changing this value recreates the load balancer.
 EOT
 
   validation {
     condition     = contains(["Regional", "Global"], var.lb_sku_tier)
     error_message = "lb_sku_tier must be Regional or Global."
+  }
+
+  validation {
+    # Accepts names (eastus2) and display names (East US 2).
+    condition     = var.lb_sku_tier == "Regional" || contains(["centralus", "eastasia", "eastus2", "northeurope", "southeastasia", "uksouth", "usgovvirginia", "westeurope", "westus", "chinanorth2"], lower(replace(var.location == null ? "" : var.location, " ", "")))
+    error_message = "A Global load balancer must be in a Global tier home region: centralus, eastasia, eastus2, northeurope, southeastasia, uksouth, usgovvirginia, westeurope, westus or chinanorth2. Regions such as canadacentral can host the regional load balancers behind it, not the Global load balancer."
   }
 
   validation {

@@ -39,13 +39,13 @@ usage: |-
 
   | | Regional (`lb_sku_tier = "Regional"`) | Global (`lb_sku_tier = "Global"`) |
   |---|---|---|
-  | Frontend | Public or internal | Public only (Global tier public IP, not zonal) |
+  | Frontend | Public or internal | Public only (Standard SKU, Global tier public IP, not zonal) |
   | Backend pool | VM / NIC IP configurations (`enable_ni_association`) | Frontends of public Standard regional load balancers (`global_backend_frontend_ip_configuration_ids`) |
   | Health probes | `lb_probe` | None. Uses the regional load balancers' probes |
   | NAT rules (`remote_port`) | Supported | Not supported |
   | Rules (`lb_port`) | `Tcp`, `Udp`, `All` (HA ports, internal only) | `Tcp`, `Udp` |
   | Rule options | `floating_ip_enabled`, `idle_timeout_in_minutes`, `lb_rule_tcp_reset_enabled`, `lb_rule_load_distribution` | Same |
-  | Location | Any region | A Global tier home region: `centralus`, `eastasia`, `eastus2`, `northeurope`, `southeastasia`, `uksouth`, `westeurope`, `westus` |
+  | Location | Any region, including `canadacentral` | A Global tier home region, validated: `centralus`, `eastasia`, `eastus2`, `northeurope`, `southeastasia`, `uksouth`, `usgovvirginia`, `westeurope`, `westus`, `chinanorth2` |
 
   ### Regional Load Balancer
 
@@ -223,6 +223,7 @@ usage: |-
 
   **Global load balancer notes**
 
+  - `location` must be a Global tier home region (`centralus`, `eastasia`, `eastus2`, `northeurope`, `southeastasia`, `uksouth`, `usgovvirginia`, `westeurope`, `westus`, `chinanorth2`). Display names such as `East US 2` are accepted. Any other region, such as `canadacentral`, fails at plan with a validation error; use it for the regional load balancers instead.
   - A regional load balancer can't be upgraded to Global. Changing `lb_sku_tier` recreates the load balancer and its public IP.
   - The backend port of each Global rule must match the frontend port of a rule (or inbound NAT rule) on the regional load balancers.
   - Internal (private) regional load balancers can't be Global backends.
