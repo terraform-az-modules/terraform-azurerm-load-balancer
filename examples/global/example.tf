@@ -8,7 +8,7 @@ provider "azurerm" {
 locals {
   # Regions of the regional load balancers (any public region) and the
   # Global load balancer's home region (must be a Global tier home region).
-  regions     = ["canadacentral", "centralindia"]
+  regions     = ["canadacentral"]
   home_region = "eastus2"
 }
 
@@ -71,7 +71,7 @@ module "global_load_balancer" {
 
   name                = "app-global"
   environment         = "qa"
-  location            = local.home_region
+  location            = "canadacentral"
   resource_group_name = module.resource_group.resource_group_name
 
   lb_sku      = "Standard"

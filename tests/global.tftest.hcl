@@ -4,7 +4,7 @@ mock_provider "azurerm" {}
 variables {
   name                = "app"
   environment         = "test"
-  location            = "eastus2"
+  location            = "canadacentral"
   resource_group_name = "rg-test"
   lb_sku              = "Standard"
   sku                 = "Standard"
