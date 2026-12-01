@@ -65,7 +65,7 @@ The module creates either a **Regional** load balancer (the default) or a **Glob
 | NAT rules (`remote_port`) | Supported | Not supported |
 | Rules (`lb_port`) | `Tcp`, `Udp`, `All` (HA ports, internal only) | `Tcp`, `Udp` |
 | Rules created with | `azurerm_lb_rule` | `azapi_update_resource` on the load balancer (`properties.loadBalancingRules`) |
-| Rule options | `floating_ip_enabled`, `idle_timeout_in_minutes`, `lb_rule_tcp_reset_enabled`, `lb_rule_load_distribution` | Same, except `idle_timeout_in_minutes` (sets the Global public IP only) |
+| Rule options | `floating_ip_enabled`, `idle_timeout_in_minutes`, `lb_rule_tcp_reset_enabled`, `lb_rule_load_distribution` | `floating_ip_enabled`, `lb_rule_load_distribution`; TCP reset is unsupported, and `idle_timeout_in_minutes` sets the Global public IP only |
 | Location | Any region, including `canadacentral` | A Global tier home region, validated: `centralus`, `eastasia`, `eastus2`, `northeurope`, `southeastasia`, `uksouth`, `usgovvirginia`, `westeurope`, `westus`, `chinanorth2` |
 
 ### Regional Load Balancer
@@ -173,7 +173,7 @@ module "global_load_balancer" {
   lb_port = { http = ["80", "Tcp", "80"] }
 
   # Optional rule settings. No idle timeout on Global rules (Azure rejects it).
-  lb_rule_tcp_reset_enabled = true
+  # Azure Global Load Balancers do not support TCP reset.
   lb_rule_load_distribution = "Default" # or SourceIP / SourceIPProtocol
 }
 ```

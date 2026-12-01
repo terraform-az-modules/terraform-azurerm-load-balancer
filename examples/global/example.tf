@@ -22,6 +22,9 @@ module "resource_group" {
   environment = "qa"
   label_order = ["environment", "name", "location"]
   location    = local.home_region
+  extra_tags  = {
+    "CreatedBy" = "ayush"
+  }
 }
 
 ##-----------------------------------------------------------------------------
@@ -59,6 +62,9 @@ module "regional_load_balancer" {
   }
   lb_port = {
     http = ["80", "Tcp", "80"]
+  }
+  extra_tags  = {
+    "CreatedBy" = "ayush"
   }
 }
 
@@ -100,8 +106,10 @@ module "global_load_balancer" {
     http = ["80", "Tcp", "80"]
   }
 
-  # Optional rule settings. Global rules have no idle timeout (Azure rejects it);
-  # idle_timeout_in_minutes only sets the Global public IP.
-  lb_rule_tcp_reset_enabled = true
+  # Global rules do not support TCP reset. idle_timeout_in_minutes only sets
+  # the Global public IP.
   lb_rule_load_distribution = "Default"
+  extra_tags  = {
+    "CreatedBy" = "ayush"
+  }
 }

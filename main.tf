@@ -184,7 +184,8 @@ resource "azapi_update_resource" "global_rules" {
             frontendPort            = tonumber(rule[0])
             backendPort             = tonumber(rule[2])
             enableFloatingIP        = var.floating_ip_enabled
-            enableTcpReset          = var.lb_rule_tcp_reset_enabled == null ? false : var.lb_rule_tcp_reset_enabled
+            # Azure Global Load Balancers do not support TCP reset.
+            enableTcpReset          = false
             loadDistribution        = var.lb_rule_load_distribution == null ? "Default" : var.lb_rule_load_distribution
           }
         }

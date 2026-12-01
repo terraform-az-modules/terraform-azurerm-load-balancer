@@ -110,8 +110,8 @@ run "global_rule_options" {
   }
 
   assert {
-    condition     = azapi_update_resource.global_rules[0].body.properties.loadBalancingRules[0].properties.enableTcpReset == true && azapi_update_resource.global_rules[0].body.properties.loadBalancingRules[0].properties.loadDistribution == "SourceIP" && azapi_update_resource.global_rules[0].body.properties.loadBalancingRules[0].properties.enableFloatingIP == true && azapi_update_resource.global_rules[0].body.properties.loadBalancingRules[0].properties.frontendPort == 80 && azapi_update_resource.global_rules[0].body.properties.loadBalancingRules[0].properties.protocol == "Tcp"
-    error_message = "Rule options must reach the Global rule."
+    condition     = azapi_update_resource.global_rules[0].body.properties.loadBalancingRules[0].properties.enableTcpReset == false && azapi_update_resource.global_rules[0].body.properties.loadBalancingRules[0].properties.loadDistribution == "SourceIP" && azapi_update_resource.global_rules[0].body.properties.loadBalancingRules[0].properties.enableFloatingIP == true && azapi_update_resource.global_rules[0].body.properties.loadBalancingRules[0].properties.frontendPort == 80 && azapi_update_resource.global_rules[0].body.properties.loadBalancingRules[0].properties.protocol == "Tcp"
+    error_message = "Global rules must disable unsupported TCP reset while forwarding supported rule options."
   }
 }
 
