@@ -100,8 +100,8 @@ module "global_load_balancer" {
     http = ["80", "Tcp", "80"]
   }
 
-  # Optional rule settings, as in the Microsoft cross-region tutorial.
-  idle_timeout_in_minutes   = 15
+  # Optional rule settings. Global rules have no idle timeout (Azure rejects it);
+  # idle_timeout_in_minutes only sets the Global public IP.
   lb_rule_tcp_reset_enabled = true
   lb_rule_load_distribution = "Default"
 }

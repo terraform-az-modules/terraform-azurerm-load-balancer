@@ -1,5 +1,6 @@
 # Plan-only tests with a mocked azurerm provider: no Azure credentials needed.
 mock_provider "azurerm" {}
+mock_provider "azapi" {}
 
 variables {
   name                = "app"
@@ -68,8 +69,13 @@ run "global_load_balancer" {
   }
 
   assert {
-    condition     = azurerm_lb_rule.load-balancer[0].probe_id == null && length(azurerm_lb_probe.load-balancer) == 0
-    error_message = "Global rules must not have a probe."
+    condition     = length(azurerm_lb_rule.load-balancer) == 0 && length(azapi_update_resource.global_rules) == 1 && azapi_update_resource.global_rules[0].body.properties.loadBalancingRules[0].name == "http" && !contains(keys(azapi_update_resource.global_rules[0].body.properties.loadBalancingRules[0].properties), "probe") && length(azurerm_lb_probe.load-balancer) == 0
+    error_message = "Global rules must be created without a probe."
+  }
+
+  assert {
+    condition     = !contains(keys(azapi_update_resource.global_rules[0].body.properties.loadBalancingRules[0].properties), "idleTimeoutInMinutes") && !contains(keys(azapi_update_resource.global_rules[0].body.properties.loadBalancingRules[0].properties), "disableOutboundSnat")
+    error_message = "Global rules must not send idleTimeoutInMinutes or disableOutboundSnat (Azure rejects idle timeout on Global rules)."
   }
 
   assert {
@@ -104,7 +110,7 @@ run "global_rule_options" {
   }
 
   assert {
-    condition     = azurerm_lb_rule.load-balancer[0].tcp_reset_enabled == true && azurerm_lb_rule.load-balancer[0].load_distribution == "SourceIP" && azurerm_lb_rule.load-balancer[0].floating_ip_enabled == true
+    condition     = azapi_update_resource.global_rules[0].body.properties.loadBalancingRules[0].properties.enableTcpReset == true && azapi_update_resource.global_rules[0].body.properties.loadBalancingRules[0].properties.loadDistribution == "SourceIP" && azapi_update_resource.global_rules[0].body.properties.loadBalancingRules[0].properties.enableFloatingIP == true && azapi_update_resource.global_rules[0].body.properties.loadBalancingRules[0].properties.frontendPort == 80 && azapi_update_resource.global_rules[0].body.properties.loadBalancingRules[0].properties.protocol == "Tcp"
     error_message = "Rule options must reach the Global rule."
   }
 }
@@ -255,7 +261,7 @@ run "global_public_ip_standard_global" {
   }
 
   assert {
-    condition     = azurerm_lb.load-balancer[0].sku == "Standard" && length(azurerm_lb_backend_address_pool.load-balancer) == 1 && length(azurerm_lb_backend_address_pool_address.global) == 1 && azurerm_lb_rule.load-balancer[0].probe_id == null && length(azurerm_lb_probe.load-balancer) == 0
+    condition     = azurerm_lb.load-balancer[0].sku == "Standard" && length(azurerm_lb_backend_address_pool.load-balancer) == 1 && length(azurerm_lb_backend_address_pool_address.global) == 1 && length(azapi_update_resource.global_rules) == 1 && length(azurerm_lb_rule.load-balancer) == 0 && length(azurerm_lb_probe.load-balancer) == 0
     error_message = "Global load balancer must have a Standard LB, a backend pool with the regional frontend, and rules without probes."
   }
 }
@@ -271,5 +277,20 @@ run "regional_in_canadacentral" {
   assert {
     condition     = azurerm_lb.load-balancer[0].sku_tier == "Regional" && azurerm_lb.load-balancer[0].location == "canadacentral" && azurerm_public_ip.default[0].location == "canadacentral"
     error_message = "A Regional load balancer must still deploy in canadacentral."
+  }
+}
+
+run "regional_rule_keeps_idle_timeout" {
+  command = plan
+
+  variables {
+    location                = "canadacentral"
+    lb_probe                = { http = ["Tcp", "80"] }
+    idle_timeout_in_minutes = 20
+  }
+
+  assert {
+    condition     = length(azapi_update_resource.global_rules) == 0 && azurerm_lb_rule.load-balancer[0].idle_timeout_in_minutes == 20 && length(azurerm_lb_probe.load-balancer) == 1
+    error_message = "Regional rules must stay on azurerm_lb_rule with idle timeout and probe."
   }
 }

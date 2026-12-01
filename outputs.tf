@@ -52,6 +52,6 @@ output "azurerm_lb_backend_address_pool_address_ids" {
 }
 
 output "azurerm_lb_rule_ids" {
-  description = "the ids for the azurerm_lb_rule resources"
-  value       = try(azurerm_lb_rule.load-balancer[*].id, null)
+  description = "the ids of the load balancing rules (Regional: azurerm_lb_rule; Global: set on the load balancer through azapi_update_resource)"
+  value       = concat(azurerm_lb_rule.load-balancer[*].id, length(azapi_update_resource.global_rules) == 0 ? [] : [for name in keys(var.lb_port) : "${azurerm_lb.load-balancer[0].id}/loadBalancingRules/${name}"])
 }

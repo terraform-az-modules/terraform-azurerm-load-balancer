@@ -17,7 +17,7 @@
 | floating\_ip\_enabled | Enable or disable floating IP for load balancer to preserve original destination IP address | `bool` | `false` | no |
 | frontend\_ip\_configurations | Configuration for frontend IPs of the Load Balancer. | <pre>list(object({<br>    name                          = string<br>    private_ip_address            = optional(string)<br>    private_ip_address_allocation = string<br>    private_ip_address_version    = optional(string)<br>    subnet_id                     = optional(string)<br>    zones                         = optional(list(string))<br>  }))</pre> | <pre>[<br>  {<br>    "name": "mypublicIP",<br>    "private_ip_address_allocation": "Dynamic",<br>    "subnet_id": null<br>  }<br>]</pre> | no |
 | global\_backend\_frontend\_ip\_configuration\_ids | Global only: frontend IP configuration ids of the public Standard regional load balancers to add to the backend pool, as name => id. The keys must be known at plan time. The backend port of each Global rule must match the frontend port of a rule on the regional load balancers. | `map(string)` | `{}` | no |
-| idle\_timeout\_in\_minutes | TCP idle timeout in minutes, used by the load balancing rules and the public IPs. Must be between 4 and 30 when public IPs are created (`public_ip_enabled = true`, so always for a Global load balancer), because Azure public IPs accept 4 to 30. An internal load balancer (no public IP) accepts 4 to 100 on its rules. | `number` | `10` | no |
+| idle\_timeout\_in\_minutes | TCP idle timeout in minutes, used by the public IPs and the Regional load balancing rules. Must be between 4 and 30 when public IPs are created (`public_ip_enabled = true`, so always for a Global load balancer), because Azure public IPs accept 4 to 30. An internal load balancer (no public IP) accepts 4 to 100 on its rules. Global load balancing rules have no idle timeout (Azure rejects it), so for a Global load balancer this sets the Global public IP only. | `number` | `10` | no |
 | ip\_configuration\_name\_association | (Required) Ip Configuration name for Network Interface Association with Load Balancer. | `list(string)` | `[]` | no |
 | ip\_count | Number of Public IP Addresses to create. | `number` | `0` | no |
 | ip\_version | The IP Version to use, IPv6 or IPv4. | `string` | `""` | no |
@@ -60,7 +60,7 @@
 | azurerm\_lb\_ip\_address | The Public IP address for the Load Balancer |
 | azurerm\_lb\_nat\_rule\_ids | the ids for the azurerm\_lb\_nat\_rule resources |
 | azurerm\_lb\_probe\_ids | the ids for the azurerm\_lb\_probe resources |
-| azurerm\_lb\_rule\_ids | the ids for the azurerm\_lb\_rule resources |
+| azurerm\_lb\_rule\_ids | the ids of the load balancing rules (Regional: azurerm\_lb\_rule; Global: set on the load balancer through azapi\_update\_resource) |
 | azurerm\_lb\_sku\_tier | The SKU tier of the load balancer: Regional or Global. |
 | azurerm\_public\_ip\_id | the id for the azurerm\_lb\_public\_ip resource |
 

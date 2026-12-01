@@ -5,6 +5,7 @@
 - feat: a Global load balancer's `location` is validated against the Global tier home regions (centralus, eastasia, eastus2, northeurope, southeastasia, uksouth, usgovvirginia, westeurope, westus, chinanorth2); other regions such as `canadacentral` are rejected at plan. Regional load balancers are not affected.
 
 ### :bug: Bug Fixes
+- fix: Global load balancing rules failed with `GlobalLoadBalancerCannotSpecifyIdleTimeout` because `azurerm_lb_rule` always sends an idle timeout. Global rules are now set on the load balancer with `azapi_update_resource` (new required provider `Azure/azapi >= 2.0`) without idle timeout, probe or outbound SNAT. Regional rules are unchanged (`azurerm_lb_rule`).
 - fix: a load balancing rule with no `lb_probe` no longer fails at plan; it is created without a probe.
 - fix: `idle_timeout_in_minutes` is validated: 4 to 30 when public IPs are created (Azure public IP limit), 4 to 100 for an internal load balancer.
 

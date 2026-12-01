@@ -314,7 +314,7 @@ variable "lb_rule_load_distribution" {
 variable "idle_timeout_in_minutes" {
   type        = number
   default     = 10
-  description = "TCP idle timeout in minutes, used by the load balancing rules and the public IPs. Must be between 4 and 30 when public IPs are created (`public_ip_enabled = true`, so always for a Global load balancer), because Azure public IPs accept 4 to 30. An internal load balancer (no public IP) accepts 4 to 100 on its rules."
+  description = "TCP idle timeout in minutes, used by the public IPs and the Regional load balancing rules. Must be between 4 and 30 when public IPs are created (`public_ip_enabled = true`, so always for a Global load balancer), because Azure public IPs accept 4 to 30. An internal load balancer (no public IP) accepts 4 to 100 on its rules. Global load balancing rules have no idle timeout (Azure rejects it), so for a Global load balancer this sets the Global public IP only."
 
   validation {
     condition     = var.idle_timeout_in_minutes >= 4 && var.idle_timeout_in_minutes <= (var.public_ip_enabled ? 30 : 100)

@@ -140,7 +140,7 @@ resource "azurerm_lb_probe" "load-balancer" {
 ## Load Balancer Rule
 ##----------------------------------------------------------------------------
 resource "azurerm_lb_rule" "load-balancer" {
-  count                          = var.enabled && var.is_enable_backend_pool && length(var.lb_port) > 0 ? length(var.lb_port) : 0
+  count                          = var.enabled && !local.is_global && var.is_enable_backend_pool && length(var.lb_port) > 0 ? length(var.lb_port) : 0
   backend_port                   = element(var.lb_port[element(keys(var.lb_port), count.index)], 2)
   frontend_ip_configuration_name = azurerm_lb.load-balancer[0].frontend_ip_configuration[0].name
   frontend_port                  = element(var.lb_port[element(keys(var.lb_port), count.index)], 0)
@@ -152,7 +152,46 @@ resource "azurerm_lb_rule" "load-balancer" {
   idle_timeout_in_minutes        = var.idle_timeout_in_minutes
   tcp_reset_enabled              = var.lb_rule_tcp_reset_enabled
   load_distribution              = var.lb_rule_load_distribution
-  # A Global load balancer has no probes of its own: it uses the regional load balancers' health probes.
   # Rules are paired with probes by index; a rule with no probe is allowed.
-  probe_id = local.is_global || length(azurerm_lb_probe.load-balancer) == 0 ? null : element(azurerm_lb_probe.load-balancer[*].id, count.index)
+  probe_id = length(azurerm_lb_probe.load-balancer) == 0 ? null : element(azurerm_lb_probe.load-balancer[*].id, count.index)
+}
+
+##----------------------------------------------------------------------------
+## Global (Cross-region) Load Balancing Rules
+## Azure has no PUT for a single rule: rules are written through the parent load
+## balancer. azurerm_lb_rule always sends idleTimeoutInMinutes (provider default
+## 4), which Azure rejects on a Global load balancer
+## (GlobalLoadBalancerCannotSpecifyIdleTimeout). So the Global rules are set on
+## the load balancer through the ARM API (read, merge, write), without idle
+## timeout, probe or outbound SNAT. The Global load balancer uses the regional
+## health probes.
+##----------------------------------------------------------------------------
+resource "azapi_update_resource" "global_rules" {
+  count       = var.enabled && local.is_global && var.is_enable_backend_pool && length(var.lb_port) > 0 ? 1 : 0
+  type        = "Microsoft.Network/loadBalancers@2024-05-01"
+  resource_id = azurerm_lb.load-balancer[0].id
+  locks       = [azurerm_lb.load-balancer[0].id]
+
+  body = {
+    properties = {
+      loadBalancingRules = [
+        for name, rule in var.lb_port : {
+          name = name
+          properties = {
+            frontendIPConfiguration = { id = azurerm_lb.load-balancer[0].frontend_ip_configuration[0].id }
+            backendAddressPool      = { id = azurerm_lb_backend_address_pool.load-balancer[0].id }
+            protocol                = lower(tostring(rule[1])) == "udp" ? "Udp" : "Tcp"
+            frontendPort            = tonumber(rule[0])
+            backendPort             = tonumber(rule[2])
+            enableFloatingIP        = var.floating_ip_enabled
+            enableTcpReset          = var.lb_rule_tcp_reset_enabled == null ? false : var.lb_rule_tcp_reset_enabled
+            loadDistribution        = var.lb_rule_load_distribution == null ? "Default" : var.lb_rule_load_distribution
+          }
+        }
+      ]
+    }
+  }
+
+  # Write the load balancer after its backend pool and backend addresses.
+  depends_on = [azurerm_lb_backend_address_pool_address.global]
 }

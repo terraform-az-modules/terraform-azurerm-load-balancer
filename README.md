@@ -45,6 +45,7 @@ This table contains both Prerequisites and Providers:
 |-------------|------|---------|
 | Prerequisite | Terraform | >= 1.10.0 |
 | Provider | azurerm | >= 4.0 |
+| Provider | azapi | >= 2.0 |
 
 ---
 
@@ -63,7 +64,8 @@ The module creates either a **Regional** load balancer (the default) or a **Glob
 | Health probes | `lb_probe` | None. Uses the regional load balancers' probes |
 | NAT rules (`remote_port`) | Supported | Not supported |
 | Rules (`lb_port`) | `Tcp`, `Udp`, `All` (HA ports, internal only) | `Tcp`, `Udp` |
-| Rule options | `floating_ip_enabled`, `idle_timeout_in_minutes`, `lb_rule_tcp_reset_enabled`, `lb_rule_load_distribution` | Same |
+| Rules created with | `azurerm_lb_rule` | `azapi_update_resource` on the load balancer (`properties.loadBalancingRules`) |
+| Rule options | `floating_ip_enabled`, `idle_timeout_in_minutes`, `lb_rule_tcp_reset_enabled`, `lb_rule_load_distribution` | Same, except `idle_timeout_in_minutes` (sets the Global public IP only) |
 | Location | Any region, including `canadacentral` | A Global tier home region, validated: `centralus`, `eastasia`, `eastus2`, `northeurope`, `southeastasia`, `uksouth`, `usgovvirginia`, `westeurope`, `westus`, `chinanorth2` |
 
 ### Regional Load Balancer
@@ -170,8 +172,7 @@ module "global_load_balancer" {
   # Backend port = frontend port of the regional rules. No lb_probe on a Global load balancer.
   lb_port = { http = ["80", "Tcp", "80"] }
 
-  # Optional rule settings (also available on a Regional load balancer)
-  idle_timeout_in_minutes   = 15
+  # Optional rule settings. No idle timeout on Global rules (Azure rejects it).
   lb_rule_tcp_reset_enabled = true
   lb_rule_load_distribution = "Default" # or SourceIP / SourceIPProtocol
 }
@@ -243,6 +244,7 @@ The keys of `global_backend_frontend_ip_configuration_ids` must be known at plan
 **Global load balancer notes**
 
 - `location` must be a Global tier home region (`centralus`, `eastasia`, `eastus2`, `northeurope`, `southeastasia`, `uksouth`, `usgovvirginia`, `westeurope`, `westus`, `chinanorth2`). Display names such as `East US 2` are accepted. Any other region, such as `canadacentral`, fails at plan with a validation error; use it for the regional load balancers instead.
+- Azure rejects an idle timeout on Global load balancing rules (`GlobalLoadBalancerCannotSpecifyIdleTimeout`), and `azurerm_lb_rule` always sends one (provider default 4). Azure has no API to write a single rule (rules are part of the load balancer), so the module sets the Global rules on the load balancer with `azapi_update_resource` (read, merge, write), with no idle timeout, probe or outbound SNAT. Destroying the module removes the load balancer and its rules; removing one entry from `lb_port` removes that rule. The `Azure/azapi` provider needs no extra configuration; it uses the same Azure credentials. With provider aliases, pass it too: `providers = { azurerm = azurerm.x, azapi = azapi.x }`.
 - A regional load balancer can't be upgraded to Global. Changing `lb_sku_tier` recreates the load balancer and its public IP.
 - The backend port of each Global rule must match the frontend port of a rule (or inbound NAT rule) on the regional load balancers.
 - Internal (private) regional load balancers can't be Global backends.
