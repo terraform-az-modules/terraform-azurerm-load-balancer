@@ -177,6 +177,69 @@ module "global_load_balancer" {
 }
 ```
 
+### Cross-subscription backends (Global)
+
+The Global load balancer and its regional load balancers can be in different subscriptions. Requirements:
+
+- **Same tenant:** both subscriptions must belong to the same Microsoft Entra tenant.
+- **Permission on the regional load balancer:** the identity that runs Terraform for the Global load balancer needs `Microsoft.Network/loadBalancers/frontendIPConfigurations/join/action` on each regional load balancer (or its resource group / subscription). The built-in **Network Contributor** role includes it; otherwise use a custom role with that action.
+- **Pass the regional frontend id** in `global_backend_frontend_ip_configuration_ids`. Each call of the module uses the provider of its own subscription.
+
+Option 1: regional load balancer managed in the same configuration, with a provider alias per subscription:
+
+```hcl
+provider "azurerm" {
+  alias           = "workload"
+  subscription_id = var.workload_subscription_id
+  features {}
+}
+
+provider "azurerm" {
+  alias           = "connectivity"
+  subscription_id = var.connectivity_subscription_id
+  features {}
+}
+
+module "regional_load_balancer" {
+  source    = "terraform-az-modules/load-balancer/azurerm"
+  version   = "x.x.x"
+  providers = { azurerm = azurerm.workload }
+  # ... Regional settings as above, frontend named "regional-frontend"
+}
+
+module "global_load_balancer" {
+  source    = "terraform-az-modules/load-balancer/azurerm"
+  version   = "x.x.x"
+  providers = { azurerm = azurerm.connectivity }
+  # ... Global settings as above
+  global_backend_frontend_ip_configuration_ids = {
+    regional = module.regional_load_balancer.azurerm_lb_frontend_ip_configuration_ids["regional-frontend"]
+  }
+}
+```
+
+Option 2: regional load balancer managed elsewhere, read with a data source:
+
+```hcl
+data "azurerm_lb" "regional" {
+  provider            = azurerm.workload
+  name                = "load-balancer-app-qa-cc"
+  resource_group_name = "rg-app-qa-cc"
+}
+
+module "global_load_balancer" {
+  source    = "terraform-az-modules/load-balancer/azurerm"
+  version   = "x.x.x"
+  providers = { azurerm = azurerm.connectivity }
+  # ... Global settings as above
+  global_backend_frontend_ip_configuration_ids = {
+    canadacentral = data.azurerm_lb.regional.frontend_ip_configuration[0].id
+  }
+}
+```
+
+The keys of `global_backend_frontend_ip_configuration_ids` must be known at plan time; the ids can be unknown until apply.
+
 **Global load balancer notes**
 
 - A regional load balancer can't be upgraded to Global. Changing `lb_sku_tier` recreates the load balancer and its public IP.

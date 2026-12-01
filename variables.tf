@@ -306,7 +306,7 @@ variable "lb_rule_load_distribution" {
   description = "(Optional) Session persistence of the rules: `Default` (5-tuple), `SourceIP` (2-tuple) or `SourceIPProtocol` (3-tuple). Applies to Regional and Global rules. null keeps the provider default (`Default`)."
 
   validation {
-    condition     = var.lb_rule_load_distribution == null || contains(["Default", "SourceIP", "SourceIPProtocol"], coalesce(var.lb_rule_load_distribution, "Default"))
+    condition     = var.lb_rule_load_distribution == null ? true : contains(["Default", "SourceIP", "SourceIPProtocol"], var.lb_rule_load_distribution)
     error_message = "lb_rule_load_distribution must be Default, SourceIP or SourceIPProtocol."
   }
 }
@@ -314,7 +314,12 @@ variable "lb_rule_load_distribution" {
 variable "idle_timeout_in_minutes" {
   type        = number
   default     = 10
-  description = "Specifies the timeout for the TCP idle connection. The value can be set between 4 and 60 minutes."
+  description = "TCP idle timeout in minutes, used by the load balancing rules and the public IPs. Must be between 4 and 30 when public IPs are created (`public_ip_enabled = true`, so always for a Global load balancer), because Azure public IPs accept 4 to 30. An internal load balancer (no public IP) accepts 4 to 100 on its rules."
+
+  validation {
+    condition     = var.idle_timeout_in_minutes >= 4 && var.idle_timeout_in_minutes <= (var.public_ip_enabled ? 30 : 100)
+    error_message = "idle_timeout_in_minutes must be between 4 and 30 when public_ip_enabled is true (Azure public IP limit), or between 4 and 100 for an internal load balancer."
+  }
 }
 
 ##-----------------------------------------------------------------------------

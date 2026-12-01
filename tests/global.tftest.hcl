@@ -151,3 +151,58 @@ run "regional_rejects_global_backends" {
 
   expect_failures = [var.lb_sku_tier]
 }
+
+run "public_rejects_idle_timeout_over_30" {
+  command = plan
+
+  variables {
+    lb_probe                = { http = ["Tcp", "80"] }
+    idle_timeout_in_minutes = 31
+  }
+
+  expect_failures = [var.idle_timeout_in_minutes]
+}
+
+run "global_rejects_idle_timeout_over_30" {
+  command = plan
+
+  variables {
+    lb_sku_tier                                  = "Global"
+    idle_timeout_in_minutes                      = 45
+    global_backend_frontend_ip_configuration_ids = { a = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg/providers/Microsoft.Network/loadBalancers/lb-eus/frontendIPConfigurations/frontend" }
+  }
+
+  expect_failures = [var.idle_timeout_in_minutes]
+}
+
+run "internal_keeps_idle_timeout_up_to_100" {
+  command = plan
+
+  variables {
+    public_ip_enabled       = false
+    ip_count                = 0
+    idle_timeout_in_minutes = 60
+    lb_probe                = { http = ["Tcp", "80"] }
+    frontend_ip_configurations = [{
+      name                          = "internal"
+      private_ip_address_allocation = "Dynamic"
+      subnet_id                     = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg/providers/Microsoft.Network/virtualNetworks/vnet/subnets/snet"
+    }]
+  }
+
+  assert {
+    condition     = azurerm_lb_rule.load-balancer[0].idle_timeout_in_minutes == 60
+    error_message = "An internal load balancer must keep accepting idle timeouts above 30."
+  }
+}
+
+run "rejects_bad_load_distribution" {
+  command = plan
+
+  variables {
+    lb_probe                  = { http = ["Tcp", "80"] }
+    lb_rule_load_distribution = "RoundRobin"
+  }
+
+  expect_failures = [var.lb_rule_load_distribution]
+}

@@ -1,4 +1,12 @@
 
+## [Unreleased]
+### :sparkles: New Features
+- feat: Global (cross-region) load balancer support in the existing module. New input `lb_sku_tier` (`Regional` default, `Global`) sets the tier on the load balancer and its public IPs; new input `global_backend_frontend_ip_configuration_ids` adds regional load balancer frontends to the Global backend pool (`azurerm_lb_backend_address_pool_address`). Global rules have no probe; Global inputs are validated (public Standard frontend, Tcp/Udp rules, no probes, NAT rules, NIC association or edge zone). New optional rule inputs `lb_rule_tcp_reset_enabled` and `lb_rule_load_distribution`. New outputs `azurerm_lb_sku_tier`, `azurerm_lb_frontend_ip_configuration_ids`, `azurerm_lb_backend_address_pool_address_ids`, `azurerm_lb_rule_ids`. New example `examples/global` and mock-provider tests `tests/global.tftest.hcl`.
+
+### :bug: Bug Fixes
+- fix: a load balancing rule with no `lb_probe` no longer fails at plan; it is created without a probe.
+- fix: `idle_timeout_in_minutes` is validated: 4 to 30 when public IPs are created (Azure public IP limit), 4 to 100 for an internal load balancer.
+
 ## [v4.1.0] - 2026-10-13
 ### :sparkles: New Features
 - [`a88f3cc`](https://github.com/terraform-az-modules/terraform-azurerm-load-balancer/commit/a88f3ccc8a867ad22dc73f7b3b837d8e51360a01) - zones on internal frontends, tagged load balancer, optional probe request path *(PR [#42](https://github.com/terraform-az-modules/terraform-azurerm-load-balancer/pull/42) by [@clouddrove-ci](https://github.com/clouddrove-ci))*
