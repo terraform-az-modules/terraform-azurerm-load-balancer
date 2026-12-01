@@ -35,15 +35,138 @@ description: |-
   Terraform module to create and manage Load Balancer on Azure.
 
 usage: |-
-  ### Example
+  The module creates either a **Regional** load balancer (the default) or a **Global (cross-region)** load balancer, selected with `lb_sku_tier`. Existing configurations need no changes: `lb_sku_tier` defaults to `Regional`.
+
+  | | Regional (`lb_sku_tier = "Regional"`) | Global (`lb_sku_tier = "Global"`) |
+  |---|---|---|
+  | Frontend | Public or internal | Public only (Global tier public IP, not zonal) |
+  | Backend pool | VM / NIC IP configurations (`enable_ni_association`) | Frontends of public Standard regional load balancers (`global_backend_frontend_ip_configuration_ids`) |
+  | Health probes | `lb_probe` | None. Uses the regional load balancers' probes |
+  | NAT rules (`remote_port`) | Supported | Not supported |
+  | Rules (`lb_port`) | `Tcp`, `Udp`, `All` (HA ports, internal only) | `Tcp`, `Udp` |
+  | Rule options | `floating_ip_enabled`, `idle_timeout_in_minutes`, `lb_rule_tcp_reset_enabled`, `lb_rule_load_distribution` | Same |
+  | Location | Any region | A Global tier home region: `centralus`, `eastasia`, `eastus2`, `northeurope`, `southeastasia`, `uksouth`, `westeurope`, `westus` |
+
+  ### Regional Load Balancer
 
   ```hcl
-  module "resource_group" {
-    source      = "terraform-az-modules/resource-group/azurerm"
-    version     = "1.0.3"
-    name        = "app"
-    environment = "qa"
-    label_order = ["environment", "name", "location"]
-    location    = "canadacentral"
+  module "load_balancer" {
+    source  = "terraform-az-modules/load-balancer/azurerm"
+    version = "x.x.x"
+
+    name                = "app"
+    environment         = "qa"
+    location            = "canadacentral"
+    resource_group_name = module.resource_group.resource_group_name
+
+    lb_sku      = "Standard"
+    lb_sku_tier = "Regional" # default, can be omitted
+    frontend_ip_configurations = [
+      {
+        name                          = "regional-frontend"
+        private_ip_address_allocation = "Dynamic"
+        # subnet_id = module.subnet.subnet_ids["subnet1"] # internal load balancer
+      }
+    ]
+
+    # Public IP
+    public_ip_enabled = true
+    ip_count          = 1
+    sku               = "Standard"
+    allocation_method = "Static"
+    ip_version        = "IPv4"
+    zones             = ["1", "2", "3"]
+
+    # Backend pool with VM NICs
+    is_enable_backend_pool            = true
+    enable_ni_association             = true
+    network_interface_id_association  = [module.vm.network_interface_id]
+    ip_configuration_name_association = ["ipconfig1"]
+
+    lb_probe = {
+      http = ["Tcp", "80"]
+    }
+    lb_port = {
+      http = ["80", "Tcp", "80"]
+    }
   }
   ```
+
+  ### Global (Cross-region) Load Balancer
+
+  A Global load balancer gives one static anycast public IP in front of public Standard regional load balancers in one or more regions (and subscriptions). Create the regional load balancers first, then pass their frontend IP configuration ids:
+
+  ```hcl
+  module "regional_load_balancer" {
+    source   = "terraform-az-modules/load-balancer/azurerm"
+    version  = "x.x.x"
+    for_each = toset(["canadacentral", "centralindia"])
+
+    name                = "app"
+    environment         = "qa"
+    location            = each.value
+    resource_group_name = module.resource_group.resource_group_name
+
+    lb_sku = "Standard"
+    frontend_ip_configurations = [
+      { name = "regional-frontend", private_ip_address_allocation = "Dynamic" }
+    ]
+    public_ip_enabled = true
+    ip_count          = 1
+    sku               = "Standard"
+    allocation_method = "Static"
+    ip_version        = "IPv4"
+
+    is_enable_backend_pool = true
+    lb_probe               = { http = ["Tcp", "80"] }
+    lb_port                = { http = ["80", "Tcp", "80"] }
+  }
+
+  module "global_load_balancer" {
+    source  = "terraform-az-modules/load-balancer/azurerm"
+    version = "x.x.x"
+
+    name                = "app-global"
+    environment         = "qa"
+    location            = "eastus2" # must be a Global tier home region
+    resource_group_name = module.resource_group.resource_group_name
+
+    lb_sku      = "Standard"
+    lb_sku_tier = "Global"
+    frontend_ip_configurations = [
+      { name = "global-frontend", private_ip_address_allocation = "Dynamic" }
+    ]
+    public_ip_enabled = true
+    ip_count          = 1
+    sku               = "Standard"
+    allocation_method = "Static"
+    ip_version        = "IPv4"
+
+    is_enable_backend_pool = true
+    global_backend_frontend_ip_configuration_ids = {
+      for region, lb in module.regional_load_balancer :
+      region => lb.azurerm_lb_frontend_ip_configuration_ids["regional-frontend"]
+    }
+
+    # Backend port = frontend port of the regional rules. No lb_probe on a Global load balancer.
+    lb_port = { http = ["80", "Tcp", "80"] }
+
+    # Optional rule settings (also available on a Regional load balancer)
+    idle_timeout_in_minutes   = 15
+    lb_rule_tcp_reset_enabled = true
+    lb_rule_load_distribution = "Default" # or SourceIP / SourceIPProtocol
+  }
+  ```
+
+  **Global load balancer notes**
+
+  - A regional load balancer can't be upgraded to Global. Changing `lb_sku_tier` recreates the load balancer and its public IP.
+  - The backend port of each Global rule must match the frontend port of a rule (or inbound NAT rule) on the regional load balancers.
+  - Internal (private) regional load balancers can't be Global backends.
+  - `zones` is ignored for Global (Global tier public IPs are not zonal). `lb_probe`, `remote_port`, `enable_ni_association` and `edge_zone` are rejected.
+  - Floating IP (`floating_ip_enabled`) is supported. Backend VMs then need a loopback interface for the global IP.
+  - Outbound rules aren't supported on a Global load balancer. Use outbound rules on the regional load balancer or a NAT gateway.
+  - Health: the Global load balancer checks each regional load balancer every 5 seconds through the regional health probes, so every regional rule behind it needs an `lb_probe`.
+  - Each `lb_port` rule is paired with the `lb_probe` at the same index. A rule with no matching probe is created without one.
+
+  See [`examples/global`](./examples/global) for a complete configuration.

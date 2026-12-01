@@ -294,8 +294,84 @@ variable "floating_ip_enabled" {
   description = "Enable or disable floating IP for load balancer to preserve original destination IP address"
 }
 
+variable "lb_rule_tcp_reset_enabled" {
+  type        = bool
+  default     = null
+  description = "(Optional) Send a bidirectional TCP reset when a rule's idle timeout expires. Applies to Regional and Global rules. null keeps the provider default (false)."
+}
+
+variable "lb_rule_load_distribution" {
+  type        = string
+  default     = null
+  description = "(Optional) Session persistence of the rules: `Default` (5-tuple), `SourceIP` (2-tuple) or `SourceIPProtocol` (3-tuple). Applies to Regional and Global rules. null keeps the provider default (`Default`)."
+
+  validation {
+    condition     = var.lb_rule_load_distribution == null || contains(["Default", "SourceIP", "SourceIPProtocol"], coalesce(var.lb_rule_load_distribution, "Default"))
+    error_message = "lb_rule_load_distribution must be Default, SourceIP or SourceIPProtocol."
+  }
+}
+
 variable "idle_timeout_in_minutes" {
   type        = number
   default     = 10
   description = "Specifies the timeout for the TCP idle connection. The value can be set between 4 and 60 minutes."
+}
+
+##-----------------------------------------------------------------------------
+## Global (Cross-region) Load Balancer Variables
+##-----------------------------------------------------------------------------
+variable "lb_sku_tier" {
+  type        = string
+  default     = "Regional"
+  description = <<EOT
+SKU tier of the load balancer and its public IPs. Possible values are `Regional` and `Global`. Defaults to `Regional`.
+
+- `Regional`: the standard load balancer (public or internal) with NIC backends, health probes and NAT rules.
+- `Global`: a cross-region load balancer. Its backends are the frontends of public Standard regional load balancers
+  (`global_backend_frontend_ip_configuration_ids`). It needs `lb_sku = "Standard"`, `sku = "Standard"`, `public_ip_enabled = true`
+  and `is_enable_backend_pool = true`, and `location` must be a Global tier home region (for example `eastus2`, `westus`,
+  `westeurope`, `uksouth`). Health probes, NAT rules, NIC association, internal frontends and edge zones are not supported.
+  A regional load balancer can't be upgraded to Global: changing this value recreates the load balancer.
+EOT
+
+  validation {
+    condition     = contains(["Regional", "Global"], var.lb_sku_tier)
+    error_message = "lb_sku_tier must be Regional or Global."
+  }
+
+  validation {
+    condition     = var.lb_sku_tier == "Regional" || (var.lb_sku == "Standard" && var.sku == "Standard")
+    error_message = "A Global load balancer needs lb_sku = \"Standard\" and sku = \"Standard\"."
+  }
+
+  validation {
+    condition     = var.lb_sku_tier == "Regional" || (var.public_ip_enabled && alltrue([for f in var.frontend_ip_configurations : try(f.subnet_id, null) == null && try(f.private_ip_address, null) == null]))
+    error_message = "A Global load balancer supports public frontends only: set public_ip_enabled = true and leave subnet_id and private_ip_address unset."
+  }
+
+  validation {
+    condition     = var.lb_sku_tier == "Regional" || (var.is_enable_backend_pool && length(var.global_backend_frontend_ip_configuration_ids) > 0)
+    error_message = "A Global load balancer needs is_enable_backend_pool = true and at least one entry in global_backend_frontend_ip_configuration_ids."
+  }
+
+  validation {
+    condition     = var.lb_sku_tier == "Regional" || (length(var.lb_probe) == 0 && length(var.remote_port) == 0 && !var.enable_ni_association && var.edge_zone == null)
+    error_message = "A Global load balancer does not support lb_probe (it uses the regional probes), remote_port (NAT rules), enable_ni_association or edge_zone."
+  }
+
+  validation {
+    condition     = var.lb_sku_tier == "Regional" || alltrue([for v in values(var.lb_port) : contains(["tcp", "udp"], lower(tostring(v[1])))])
+    error_message = "Global load balancer rules (lb_port) support the Tcp and Udp protocols only; HA ports (All) need an internal regional load balancer."
+  }
+
+  validation {
+    condition     = var.lb_sku_tier == "Global" || length(var.global_backend_frontend_ip_configuration_ids) == 0
+    error_message = "global_backend_frontend_ip_configuration_ids can only be set when lb_sku_tier is Global."
+  }
+}
+
+variable "global_backend_frontend_ip_configuration_ids" {
+  type        = map(string)
+  default     = {}
+  description = "Global only: frontend IP configuration ids of the public Standard regional load balancers to add to the backend pool, as name => id. The keys must be known at plan time. The backend port of each Global rule must match the frontend port of a rule on the regional load balancers."
 }

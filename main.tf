@@ -23,13 +23,14 @@ resource "azurerm_public_ip" "default" {
   resource_group_name     = var.resource_group_name
   location                = var.location
   sku                     = var.sku
+  sku_tier                = var.lb_sku_tier
   allocation_method       = var.sku == "Standard" ? "Static" : var.allocation_method
   ip_version              = var.ip_version
   idle_timeout_in_minutes = var.idle_timeout_in_minutes
   domain_name_label       = var.domain_name_label
   reverse_fqdn            = var.reverse_fqdn
   public_ip_prefix_id     = var.public_ip_prefix_id
-  zones                   = var.zones
+  zones                   = local.is_global ? null : var.zones # Global tier public IPs are not zonal
   ddos_protection_mode    = var.ddos_protection_mode
   tags                    = module.labels.tags
 
@@ -52,6 +53,7 @@ resource "azurerm_lb" "load-balancer" {
   resource_group_name = var.resource_group_name
   edge_zone           = var.edge_zone
   sku                 = var.lb_sku
+  sku_tier            = var.lb_sku_tier
   tags                = module.labels.tags
 
   dynamic "frontend_ip_configuration" {
@@ -63,7 +65,7 @@ resource "azurerm_lb" "load-balancer" {
       private_ip_address_version    = lookup(frontend_ip_configuration.value, "private_ip_address_version", null)
       public_ip_address_id          = var.public_ip_enabled ? azurerm_public_ip.default[frontend_ip_configuration.key].id : null
       subnet_id                     = lookup(frontend_ip_configuration.value, "subnet_id", null)
-      zones                         = frontend_ip_configuration.value.zones
+      zones                         = local.is_global ? null : frontend_ip_configuration.value.zones
     }
   }
 
@@ -92,6 +94,18 @@ resource "azurerm_network_interface_backend_address_pool_association" "default" 
   network_interface_id    = var.network_interface_id_association[count.index]
   ip_configuration_name   = var.ip_configuration_name_association[count.index]
   backend_address_pool_id = azurerm_lb_backend_address_pool.load-balancer[0].id
+}
+
+##----------------------------------------------------------------------------
+## Global (Cross-region) Backend Addresses
+## Each backend of a Global load balancer is the frontend IP configuration of a
+## public Standard regional load balancer, in any region.
+##----------------------------------------------------------------------------
+resource "azurerm_lb_backend_address_pool_address" "global" {
+  for_each                            = var.enabled && local.is_global && var.is_enable_backend_pool ? var.global_backend_frontend_ip_configuration_ids : {}
+  name                                = each.key
+  backend_address_pool_id             = azurerm_lb_backend_address_pool.load-balancer[0].id
+  backend_address_ip_configuration_id = each.value
 }
 
 ##----------------------------------------------------------------------------
@@ -136,5 +150,9 @@ resource "azurerm_lb_rule" "load-balancer" {
   backend_address_pool_ids       = [azurerm_lb_backend_address_pool.load-balancer[0].id]
   floating_ip_enabled            = var.floating_ip_enabled
   idle_timeout_in_minutes        = var.idle_timeout_in_minutes
-  probe_id                       = element(azurerm_lb_probe.load-balancer[*].id, count.index)
+  tcp_reset_enabled              = var.lb_rule_tcp_reset_enabled
+  load_distribution              = var.lb_rule_load_distribution
+  # A Global load balancer has no probes of its own: it uses the regional load balancers' health probes.
+  # Rules are paired with probes by index; a rule with no probe is allowed.
+  probe_id = local.is_global || length(azurerm_lb_probe.load-balancer) == 0 ? null : element(azurerm_lb_probe.load-balancer[*].id, count.index)
 }
